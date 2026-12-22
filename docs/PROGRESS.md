@@ -139,11 +139,33 @@ stage 0–2 เป็นงาน**ประมวลผลหลังถ่า
 
 ศึกษาแบบ offline แล้ว pipeline TrackNet ของเราให้ผลตรงกับของ repo ทางการ
 
+**Linux + soak 3 ชม. (2026-12-22, เครื่อง jk-asus-server)**
+
+เครื่องนี้ใช้ RTX 3050 Ti Laptop 4 GB (driver 550 / CUDA 12.4) บน Debian 13 และ Python 3.13 จึงไม่ใช่หลักฐาน G1 บน RTX 3060
+
+- คลิป: `master1080.mp4` ของ stage 2 (1080×1920, 30 fps) แปลงเป็น 60 fps ด้วยการซ้ำเฟรม จึงได้ภาระเท่า 60 fps แต่ภาพไม่ใช่ 60 fps จริง
+- โมเดล: TensorRT FP16 ทั้งสองตัว build บนเครื่องนี้
+- `pytest`: 200 passed, 5 skipped
+- benchmark 60 วิ: fusion 60 fps, p50 21.4 ms / p99 38.5 ms, worker ลูก 32 fps, worker ผู้เล่น 59.6 fps, drop 1645 เฟรม, VRAM 542 MiB
+- soak 3 ชม. (`soak_test.py --hours 3 --seed 1`, kill ทุก 15 นาที): **G2 และ G3 ผ่าน**
+  - ไม่ล่ม
+  - RSS ชั่วโมงแรกเทียบกับชั่วโมงสุดท้ายโต 0.85% (ต่ำสุด 2690 MiB, สูงสุด 3119 MiB)
+  - VRAM โต 0% (452 MiB)
+  - kill 11 ครั้ง (players 5 ครั้ง, shuttle 6 ครั้ง) restart ภายใน 0.56–0.87 วิ
+  - fps ไม่ต่ำกว่า 59.8 ตลอดการรัน
+  - ยังไม่มีกราฟหน่วยความจำ เพราะไม่ได้ลง matplotlib ค่าดิบอยู่ใน `soak.csv` บนเครื่องนั้น
+
+เจอปัญหาบน Linux และวิธีแก้:
+- capture ที่ถูก SIGKILL ทิ้ง `/dev/shm/hud_frames` ไว้ ทำให้ capture ตัวใหม่ล่มด้วย `FileExistsError` ทุกครั้ง แก้ใน #70
+- extra `dev` ไม่มี `httpx` กับ `httpx2` ทำให้ติดตั้งใหม่แล้วเก็บเทสต์ไม่ได้ แก้ใน #70
+- ลง `ultralytics` แล้วมันอัปเกรด torch เป็น cu132 และ `cuda-bindings` เป็น 13.x ทำให้ TensorRT ของ worker ลูกขึ้น `cudaErrorInsufficientDriver` บน driver 12.4 ต้องลง torch cu124 และ `cuda-bindings==12.8.0` เอง ถ้าใช้ driver 560 ขึ้นไปน่าจะไม่เจอ
+- recorder ไม่ fallback ไปใช้ ffmpeg ที่มากับ imageio-ffmpeg แบบ worker เสียง ถ้าไม่มี ffmpeg ในระบบ ให้ตั้ง `recording.ffmpeg` เป็น path ของไฟล์นั้นเอง
+
 **ยังค้าง**
 1. ความแม่นเทียบกับคลิปที่ label แล้ว (กำลังทำ): ID สลับ (เป้าใน GOALS: ไม่เกิน 2 ครั้งต่อนาที) และจำนวนช็อตเทียบกับ 45 ช็อตของ stage 2
 2. benchmark บน RTX 3060
-3. soak test 3 ชม.
-4. รันบน Linux
+3. soak test 3 ชม. บน RTX 3060 (ผ่านแล้วบน 3050 Ti Laptop + Linux ดูด้านบน)
+4. ~~รันบน Linux~~ ผ่านแล้ว 2026-12-22
 5. ให้คนที่ไม่ใช่ dev ลองคาลิเบรต แล้วจับเวลา (G7, เป้า ≤60 วิ)
 6. หน้า operator ที่ต่อเข้ามาหลังส่ง `point_suggested` ไปแล้วจะไม่เห็นคำแนะนำนั้น ต้องตัดสินเรื่อง contract ก่อน (เช่น เพิ่มฟิลด์ pending suggestions)
 7. ความหมายของการ reset rally (ตอนไหน reset, reset อะไรบ้าง) ยังไม่ได้ตกลง
