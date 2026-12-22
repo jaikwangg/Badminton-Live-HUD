@@ -21,7 +21,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0", "ruff>=0.6"]
+# httpx: tests import it; httpx2: starlette>=1 TestClient needs it.
+dev = ["pytest>=8.0", "ruff>=0.6", "httpx>=0.27", "httpx2>=2"]
 # Model runtimes, imported lazily. Ultralytics is AGPL-3.0 (docs/REFERENCES.md).
 # GPU deployments install onnxruntime-gpu separately and add the trt extra.
 models = ["ultralytics>=8.0", "onnxruntime>=1.16"]

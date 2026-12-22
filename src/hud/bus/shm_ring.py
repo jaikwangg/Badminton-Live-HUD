@@ -58,9 +58,17 @@ class SharedFrameRing:
         # The creator owns the segment (and on Windows must keep its handle open, since the
         # segment vanishes once the last handle closes); readers attach without ownership.
         if create:
-            self.shm = shared_memory.SharedMemory(
-                name=name, create=True, size=self.slot_size * slots
-            )
+            size = self.slot_size * slots
+            try:
+                self.shm = shared_memory.SharedMemory(name=name, create=True, size=size)
+            except FileExistsError:
+                # A SIGKILLed creator leaves the POSIX segment behind; reuse it so a restarted
+                # capture comes back and readers still mapped to it keep receiving frames.
+                self.shm = _attach_untracked(name)
+                if self.shm.size < size:
+                    self.shm.close()
+                    self.shm.unlink()
+                    self.shm = shared_memory.SharedMemory(name=name, create=True, size=size)
         else:
             self.shm = _attach_untracked(name)
 
