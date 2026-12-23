@@ -42,11 +42,16 @@
   "shuttle":{"status":"tracked|predicted|lost","img_xy":[900,300],
              "landing_xy_m_est":null,"last_shot":{"by":0,"speed_kmh_est":150,"type":null}},
   "events": [{"ts":0,"kind":"shot|rally_start|rally_end|point_suggested","data":{}}],
+  "pending_points": [{"ts":0,"data":{"suggested_side":1,"suggested_team":1}}],
   "health": {"fps":59.9,"latency_ms_p50":128,"latency_ms_p99":190,"dropped":0,
              "workers":{"players":"ok","shuttle":"ok|degraded|down","audio":"ok"}}
 }
 ```
 - `events` ส่งเฉพาะ event ใหม่ตั้งแต่รอบที่แล้ว
+- `pending_points` = `point_suggested` ทุกอันที่ยังไม่ได้ตอบ ส่งครบทุกรอบ (ไม่ใช่เฉพาะของใหม่) เรียงตาม `ts` ถ้าไม่มีให้ส่ง `[]`
+  - `ts` และ `data` ตรงกับ event `point_suggested` ตัวนั้น ใช้ `ts` เป็น `event_ts` ของ `/api/point/confirm`
+  - จะหายไปจากรายการเมื่อตอบผ่าน `/api/point/confirm` แล้ว หรือเมื่อ `/api/rally/reset`
+  - ให้หน้า operator ที่ต่อเข้ามาทีหลัง (หรือหลุดแล้วต่อใหม่) เห็นคำแนะนำที่ค้างอยู่
 - ฟิลด์ที่ไม่รู้ค่าให้ส่ง `null` ห้ามละฟิลด์ทิ้ง
 - **ลูกไม่มีพิกัดบนคอร์ทระหว่างลอย** เพราะกล้องตัวเดียวไม่รู้ความสูงของลูก
   - `landing_xy_m_est` มีค่าเฉพาะตอนจบ shot หรือ rally (จุดตกโดยประมาณ) ช่วงอื่นให้เป็น `null`
@@ -66,6 +71,7 @@ _Changelog:_
 - _2026-10-30 รองรับประเภทคู่: `match.mode` = `doubles`, เพิ่ม `players[].team`, `app` ใน message `players` ของ worker, `mode` ใน `/api/players` และ `team` ใน `/api/score` (ยังรับ `side` แบบเดิม) เข้ากับของเดิมทั้งหมด จึงไม่เพิ่มเลขเวอร์ชัน_
 - _2026-10-30 เพิ่ม `GET /api/frame.jpg` ให้หน้า operator ดึงภาพไปคาลิเบรตได้เอง (G7) เป็น endpoint ใหม่ ไม่กระทบของเดิม_
 - _2026-10-30 Recording: เปลี่ยน `video.mp4` เป็นไฟล์ mkv แบ่งท่อน `video_NNN.mkv` ตามที่ recorder (T10) เขียนอยู่แล้ว_
+- _2026-12-23 เพิ่ม `pending_points` (ฟิลด์ใหม่ client เดิมไม่ต้องอ่าน) และเขียนความหมายของ `/api/rally/reset` ให้ชัด เข้ากับของเดิม จึงไม่เพิ่มเลขเวอร์ชัน_
 
 ## Operator API (HTTP `:8080`)
 
@@ -79,6 +85,12 @@ _Changelog:_
 | POST | `/api/rally/reset` | `{}` |
 | GET | `/health` | → ส่ง `health` ตามรูปแบบข้างบน |
 | GET | `/api/frame.jpg` | → ภาพ JPEG ของเฟรมล่าสุดใน frame bus ขนาดเท่าภาพต้นฉบับ (พิกัดตรงกับ `corners_px`) ถ้ายังไม่มีเฟรมตอบ `503` ใช้สำหรับหน้าคาลิเบรตเท่านั้น ไม่ใช่สตรีม |
+
+`/api/rally/reset` = ทิ้ง rally ปัจจุบัน ใช้เมื่อระบบเริ่มหรือจบ rally ผิดจังหวะ (เช่น ตีเล่นก่อนเสิร์ฟ)
+- ถ้ามี rally ค้างอยู่ ส่ง `rally_end` ตามปกติ โดย `data` มี `"reset":true` แล้วกลับไปรอเสิร์ฟ (`rally.active:false`, `t_ms:0`, `shots:0`)
+- ลบ `pending_points` ทั้งหมด และไม่ส่ง `point_suggested` สำหรับ rally นั้น
+- ล้างสถานะการตามลูกที่ใช้หาช็อต (ทิศทางลูก, ช็อตที่ค้างจับคู่กับเสียง, `last_shot`, `landing_xy_m_est`) เพื่อไม่ให้ช็อตเก่าลากไปนับใน rally ถัดไป
+- **ไม่แตะ** คะแนน, เกม, ฝั่งคอร์ท, ผู้เล่น (`id`, ชื่อ, ทีม), `dist_m`, การคาลิเบรต และเลข `rally.n` (rally ที่ถูกทิ้งยังนับเป็นหนึ่งเลข เพื่อให้เลขใน `events.jsonl` ไม่ซ้ำกัน)
 
 ## Recording
 `recordings/<YYYYMMDD-HHMMSS>/` เก็บ `video_000.mkv`, `video_001.mkv`, … (แบ่งท่อนทุก `recording.segment_seconds` เป็น mkv เพราะยังเปิดได้แม้โปรแกรมถูกปิดกะทันหัน), `events.jsonl` (GameState ทุกเฟรม) และ `config.snapshot.yaml`
