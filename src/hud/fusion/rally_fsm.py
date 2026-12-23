@@ -238,10 +238,11 @@ class RallyFSM:
             return
 
         self.state = RallyState.END
-        self.end_ts = ts
         self._serve_armed = False
-        # Duration runs to the last sighting, not to the moment the loss was confirmed.
+        # The rally ended at the last sighting, not when the loss was confirmed (end_gap_ms
+        # later), so rally_end and point_suggested carry that time.
         last_ts = max(self.start_ts, min(ts, self.last_seen_ts))
+        self.end_ts = ts = last_ts
         self.current_t_ms = (last_ts - self.start_ts) // 1_000_000
         self._emit_rally_end(ts)
         # A rally with no shot or no time after it is a false start: no point to suggest.

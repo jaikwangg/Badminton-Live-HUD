@@ -866,3 +866,16 @@ def test_kalman_stationary_shuttle_becomes_lost_after_rest_ms() -> None:
     # Picked up and served: a detection outside the radius is in flight again.
     assert kf.update(True, [450.0, 480.0], 800 * ms).status == "tracked"
     assert kf.rest_px is None
+
+
+def test_rally_end_is_stamped_at_the_last_sighting_not_when_loss_is_confirmed() -> None:
+    ms = 1_000_000
+    fsm = RallyFSM(end_gap_ms=1800.0)
+    fsm.on_shot(ShotInfo(ts=1_000 * ms, by=0, speed_kmh_est=None, court_xy_m=None))
+    fsm.on_shuttle_update("tracked", [10.0, 20.0], 1_500 * ms)
+    fsm.on_shuttle_update("lost", None, 2_000 * ms)
+    fsm.on_shuttle_update("lost", None, 3_400 * ms)  # 1.9 s after the last sighting
+    events = {e["kind"]: e for e in fsm.drain_events()}
+    assert events["rally_end"]["ts"] == 1_500 * ms
+    assert events["point_suggested"]["ts"] == 1_500 * ms
+    assert fsm.end_ts == 1_500 * ms
