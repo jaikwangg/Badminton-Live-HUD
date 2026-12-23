@@ -23,6 +23,11 @@ class NullTracker:
     ) -> tuple[bool, list[float] | None, float | None]:
         return False, None, None
 
+    def infer_at(
+        self, frames: Sequence[ResizedFrame], background: np.ndarray, indices: Sequence[int]
+    ) -> list[tuple[bool, list[float] | None, float | None]]:
+        return [self.infer(frames, background)] * len(indices)
+
 
 class NullPublisher:
     def send(self, message: str) -> None:

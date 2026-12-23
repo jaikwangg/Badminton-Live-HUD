@@ -67,6 +67,10 @@ class ShuttleTracker(Protocol):
         self, frames: Sequence[ResizedFrame], background: np.ndarray
     ) -> tuple[bool, list[float] | None, float | None]: ...
 
+    def infer_at(
+        self, frames: Sequence[ResizedFrame], background: np.ndarray, indices: Sequence[int]
+    ) -> list[tuple[bool, list[float] | None, float | None]]: ...
+
 
 def _cuda_check(result: tuple[Any, ...]) -> Any:
     """Unpack a cuda-bindings ``(error, *values)`` tuple, raising on any CUDA error."""
@@ -273,14 +277,28 @@ class TrackNetV3Tracker:
     def infer(
         self, frames: Sequence[ResizedFrame], background: np.ndarray
     ) -> tuple[bool, list[float] | None, float | None]:
+        return self.infer_at(frames, background, [self.seq_len - 1])[0]
+
+    def infer_at(
+        self, frames: Sequence[ResizedFrame], background: np.ndarray, indices: Sequence[int]
+    ) -> list[tuple[bool, list[float] | None, float | None]]:
+        """One model run; the detection in each requested frame of the window.
+
+        TrackNetV3 returns a heatmap per input frame, so one run can serve up to seq_len
+        frames instead of only the newest.
+        """
         values = {self.input_name: self._input_tensor(frames, background)}
         output = self.session.run([self.output_name], values)[0]
         heatmaps = np.asarray(output, dtype=np.float32).squeeze()
         expected = (self.seq_len, self.height, self.width)
         if heatmaps.shape != expected:
             raise ValueError(f"Expected heatmaps shaped {expected}, got {output.shape}")
+        return [self._detect(heatmaps[index], frames[index]) for index in indices]
+
+    def _detect(
+        self, heatmap: np.ndarray, source: ResizedFrame
+    ) -> tuple[bool, list[float] | None, float | None]:
         # The official TrackNetV3 model includes sigmoid and returns probabilities.
-        heatmap = heatmaps[-1]
         finite = np.isfinite(heatmap)
         if not finite.any():
             return False, None, None
@@ -314,7 +332,6 @@ class TrackNetV3Tracker:
         if not candidates:
             return False, None, peak_confidence
         confidence, _, x, y = max(candidates, key=lambda candidate: (candidate[0], candidate[1]))
-        source = frames[-1]
         px = [
             source.origin_x + (x + 0.5) * source.source_width / self.width,
             source.origin_y + (y + 0.5) * source.source_height / self.height,

@@ -55,6 +55,9 @@ def _bgr_crop(frame: Frame, crop: Crop | None) -> np.ndarray:
     return bgr[y0:y1, x0:x1]
 
 
+_Results = tuple[list[tuple[bool, list[float] | None, float | None]], float]
+
+
 class Publisher(Protocol):
     def send(self, message: str) -> None: ...
 
@@ -202,9 +205,16 @@ class ShuttleWorker:
         background: MedianBackground | None = None,
         executor: Executor | None = None,
         crop: Crop | None = None,
+        stride: int = 1,
     ) -> None:
         if max_gap < 0:
             raise ValueError("max_gap must be non-negative")
+        if not 1 <= stride <= tracker.seq_len:
+            raise ValueError(f"stride must be between 1 and {tracker.seq_len}")
+        # Infer once this many new frames are cached; each run publishes every new frame of
+        # the window from its own heatmap, so stride N cuts GPU work N times for N-1 frames
+        # of extra latency. Config: `models.shuttle.stride`.
+        self.stride = stride
         self.tracker = tracker
         self.publisher = publisher
         self.max_gap = max_gap
@@ -213,9 +223,9 @@ class ShuttleWorker:
         # None runs inference inline; run() passes the model-load thread so the frame
         # loop and its heartbeat never wait on a slow model.
         self.executor = executor
-        self._pending: (
-            tuple[ResizedFrame, Future[tuple[bool, list[float] | None, float | None, float]]] | None
-        ) = None
+        self._pending: tuple[list[ResizedFrame], Future[_Results]] | None = None
+        # Newest frame_id already published, inferred or not.
+        self.last_published_id: int | None = None
         self.frames: deque[ResizedFrame] = deque(maxlen=tracker.seq_len)
         self.last_frame_id: int | None = None
         self.last_heartbeat = 0.0
@@ -279,37 +289,50 @@ class ShuttleWorker:
         )
         self.processed += 1
 
-    def _timed_infer(
-        self, frames: tuple[ResizedFrame, ...], background: np.ndarray
-    ) -> tuple[bool, list[float] | None, float | None, float]:
-        started_ns = time.perf_counter_ns()
-        visible, px, confidence = self.tracker.infer(frames, background)
-        return visible, px, confidence, (time.perf_counter_ns() - started_ns) / 1_000_000
+    def _new_indices(self) -> list[int]:
+        """Window positions of frames not yet published (gap fillers repeat an old id)."""
+        last = self.last_published_id
+        indices, seen = [], set()
+        for index, frame in enumerate(self.frames):
+            if (last is None or frame.frame_id > last) and frame.frame_id not in seen:
+                seen.add(frame.frame_id)
+                indices.append(index)
+        return indices
 
-    def _start_inference(self, background: np.ndarray) -> None:
+    def _timed_infer(
+        self, frames: tuple[ResizedFrame, ...], background: np.ndarray, indices: list[int]
+    ) -> _Results:
+        started_ns = time.perf_counter_ns()
+        results = self.tracker.infer_at(frames, background, indices)
+        return results, (time.perf_counter_ns() - started_ns) / 1_000_000
+
+    def _start_inference(self, background: np.ndarray, indices: list[int]) -> None:
         frames = tuple(self.frames)
         if self.executor is None:
-            future: Future[tuple[bool, list[float] | None, float | None, float]] = Future()
+            future: Future[_Results] = Future()
             try:
-                future.set_result(self._timed_infer(frames, background))
+                future.set_result(self._timed_infer(frames, background, indices))
             except Exception as exc:
                 future.set_exception(exc)
         else:
-            future = self.executor.submit(self._timed_infer, frames, background)
-        self._pending = (frames[-1], future)
+            future = self.executor.submit(self._timed_infer, frames, background, indices)
+        covered = [frames[index] for index in indices]
+        self.last_published_id = covered[-1].frame_id
+        self._pending = (covered, future)
 
     def _collect(self) -> None:
-        """Publish a finished inference; never waits."""
+        """Publish a finished inference, one message per covered frame; never waits."""
         if self._pending is not None and self._pending[1].done():
-            frame, future = self._pending
+            covered, future = self._pending
             self._pending = None
             try:
-                visible, px, confidence, self.last_proc_ms = future.result()
+                results, self.last_proc_ms = future.result()
             except Exception:
                 # A bad model output degrades shuttle tracking only.
-                LOGGER.exception("Shuttle inference failed at frame %s", frame.frame_id)
-                visible, px, confidence = False, None, None
-            self._publish(frame.frame_id, frame.ts, visible, px, confidence)
+                LOGGER.exception("Shuttle inference failed at frame %s", covered[-1].frame_id)
+                results = [(False, None, None)] * len(covered)
+            for frame, (visible, px, confidence) in zip(covered, results, strict=True):
+                self._publish(frame.frame_id, frame.ts, visible, px, confidence)
 
     def poll(self) -> None:
         """Publish a finished inference and send a due heartbeat; never waits."""
@@ -326,19 +349,23 @@ class ShuttleWorker:
         except Exception:
             LOGGER.exception("Shuttle preprocessing failed at frame %s", frame.frame_id)
             self._publish(frame.frame_id, frame.ts)
+            self.last_published_id = frame.frame_id
             self.poll()
             return
         self._collect()
         if self._pending is None:
             background = self.background.get() if self.background is not None else None
             if len(self.frames) == self.tracker.seq_len and background is not None:
-                # The window snapshot is always the newest cached frames.
-                self._start_inference(background)
+                indices = self._new_indices()
+                if len(indices) >= self.stride:
+                    # The window snapshot is always the newest cached frames.
+                    self._start_inference(background, indices)
             else:
                 # Not inferred: conf=null tells fusion this is not a "no shuttle" result.
                 self._publish(frame.frame_id, frame.ts)
-        # While inference is busy the frame is only cached, not published: a conf=null
-        # message per skipped frame would count as a miss in fusion's Kalman filter.
+                self.last_published_id = frame.frame_id
+        # While inference is busy (or fewer than stride new frames) the frame is only cached;
+        # the next run publishes it from its own heatmap if it is still in the window.
         self.poll()
 
 
@@ -394,6 +421,7 @@ def run(config: AppConfig) -> None:
             background=background,
             executor=pool,
             crop=crop,
+            stride=int(settings.get("stride", 1)),
         )
         idle_wait = Event()
         while True:
