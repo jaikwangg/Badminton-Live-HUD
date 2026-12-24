@@ -89,6 +89,7 @@ def test_default_config_matches_code_defaults(monkeypatch: pytest.MonkeyPatch) -
     assert shuttle["background_sample_span_s"] == BACKGROUND_SAMPLE_SPAN_S
     assert shuttle["background_warmup_span_s"] == BACKGROUND_WARMUP_SPAN_S
     assert shuttle["crop"] is None
+    assert shuttle["stride"] == 1  # ShuttleWorker default and run()'s .get fallback
     players = config.models["players"]
     detector = inspect.signature(YoloByteTrackDetector).parameters
     assert players["tiles"] == detector["tiles"].default
