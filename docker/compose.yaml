@@ -1,0 +1,32 @@
+# Venue deploy: docker compose -f docker/compose.yaml up -d
+# Needs the NVIDIA Container Toolkit. Host networking: the HUD serves :8080 (operator,
+# /overlay/ for OBS) and :8765 (WS); mediamtx takes SRT on :8890.
+name: badminton-hud
+
+services:
+  hud:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: badminton-hud:latest
+    network_mode: host
+    restart: unless-stopped
+    # Frame ring lives in /dev/shm: 4 slots x one BGR frame (1080p = 25 MB).
+    shm_size: 512m
+    stop_grace_period: 20s
+    gpus: all
+    environment:
+      HUD_VENUE_CONFIG: /config/venue.yaml
+    volumes:
+      - ../models:/models          # players.onnx/yolo11s-pose.pt, shuttle.onnx; engines are built here
+      - ./venue.yaml:/config/venue.yaml:ro
+      - ../data:/data              # merged config, court_calib.json, logs, recordings
+    working_dir: /data
+    depends_on: [mediamtx]
+
+  # SRT relay so the HUD and OBS both get the camera: the camera publishes
+  # srt://<host>:8890?streamid=publish:cam, the HUD and OBS read streamid=read:cam.
+  mediamtx:
+    image: bluenviron/mediamtx:1.23.0
+    network_mode: host
+    restart: unless-stopped

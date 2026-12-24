@@ -14,3 +14,7 @@ dist/
 recordings/
 logs/
 .playwright-mcp/
+
+# Venue deploy (docker/compose.yaml)
+docker/venue.yaml
+data/

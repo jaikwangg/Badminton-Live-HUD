@@ -1,0 +1,6 @@
+{"corners_px": [[91.9, 505.7], [363.4, 501.9], [999.7, 902.0], [-594.4, 1001.1]],
+ "players": [
+  {"id": 0, "name": "near A", "team": 0, "side": 0},
+  {"id": 1, "name": "near B", "team": 0, "side": 0},
+  {"id": 2, "name": "far A", "team": 1, "side": 1},
+  {"id": 3, "name": "far B", "team": 1, "side": 1}]}
