@@ -235,7 +235,7 @@ def test_ring_creator_reuses_segment_left_by_killed_creator() -> None:
         first.unlink()
 
 
-@pytest.mark.skipif(os.name != "posix", reason="Windows rounds segment sizes up to a page")
+@pytest.mark.skipif(sys.platform != "linux", reason="segment sizes may be page-rounded")
 def test_ring_creator_recreates_leftover_segment_of_another_frame_size() -> None:
     name = f"hud_test_{uuid.uuid4().hex}"
     old = SharedFrameRing(name, 16, 8)

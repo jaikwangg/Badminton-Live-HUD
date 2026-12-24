@@ -49,6 +49,7 @@ models:
     crop: null
     # Run TrackNet once per this many new frames; each run publishes all of them from its
     # heatmaps. 1 = every frame; 2-4 for a GPU that cannot run it every frame (+stride-1 frames latency).
+    # Must be <= the model's seq_len (8 for TrackNetV3) or the worker refuses to start.
     stride: 1
 bus:
   name: hud_frames
