@@ -11,8 +11,9 @@ HUD :8080/overlay/ ──▶ OBS Browser Source      HUD :8080/ ──▶ หน
 ## ติดตั้งครั้งแรก
 1. ติดตั้ง Docker, NVIDIA driver (แนะนำ 560 ขึ้นไป ใช้ 550 ได้) และ NVIDIA Container Toolkit
 2. clone repo แล้วใส่ไฟล์โมเดลใน `models/`: `shuttle.onnx` และ `yolo11s-pose.pt`
-3. `cp docker/venue.example.yaml docker/venue.yaml` แล้วแก้ขนาดภาพ, fps และ URL ของ SRT ให้ตรงกับกล้อง
+3. `cp docker/venue.example.yaml docker/venue.yaml` (ต้องมีไฟล์นี้ก่อน `up` ไม่งั้น Docker จะสร้างเป็นโฟลเดอร์แทน แล้ว capture จะล่มวน) แล้วแก้ขนาดภาพ, fps และ URL ของ SRT ให้ตรงกับกล้อง
 4. `docker compose -f docker/compose.yaml up -d --build`
+   - เปิดครั้งแรกต้องต่อ internet (Ultralytics อาจโหลดแพ็กเกจเพิ่มตอน export) หรือก๊อป `models/*.engine` ที่ build บนเครื่องรุ่นเดียวกันมาวางไว้ก่อน
    - เปิดครั้งแรกจะ build TensorRT engine ของเครื่องนั้นลง `models/*.engine` ใช้เวลา ~3 นาที ครั้งต่อไปไม่ build ซ้ำ
    - engine ผูกกับรุ่นการ์ดจอและเวอร์ชัน TensorRT ถ้าเปลี่ยนการ์ดหรืออัปเดต image ให้ลบ `models/*.engine` ทิ้ง ระบบจะ build ใหม่ให้เอง
 
