@@ -210,3 +210,26 @@ def test_reader_process_exit_keeps_segment() -> None:
     finally:
         writer.close()
         writer.unlink()
+
+
+def test_ring_creator_reuses_segment_left_by_killed_creator() -> None:
+    # A SIGKILLed capture leaves the segment behind; its replacement must start, and a reader
+    # still attached to the old mapping must see the new frames.
+    name = f"hud_test_{uuid.uuid4().hex}"
+    width, height = 8, 4
+    first = SharedFrameRing(name, width, height)
+    reader = SharedFrameRing(name, width, height, create=False)
+    first.write(FakeImage(width, height, 1), 1)
+    try:
+        second = SharedFrameRing(name, width, height)
+    except FileExistsError:
+        pytest.fail("creator could not reuse the leftover segment")
+    try:
+        second.write(FakeImage(width, height, 2), 2)
+        latest = reader.read_latest()
+        assert latest is not None and latest.ts == 2 and latest.frame_id == 2
+    finally:
+        reader.close()
+        second.close()
+        first.close()
+        first.unlink()
