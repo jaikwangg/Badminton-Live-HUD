@@ -547,3 +547,30 @@ def test_stride_waits_for_that_many_new_frames() -> None:
     assert len(tracker.calls) == 2  # runs at 9 (covers 8-9) and 11 (covers 10-11)
     with pytest.raises(ValueError):
         ShuttleWorker(tracker, publisher, stride=9)
+
+
+def test_preprocessing_failure_keeps_messages_in_frame_order() -> None:
+    tracker, publisher = SlowTracker(), FakePublisher()
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        worker = ShuttleWorker(
+            tracker,
+            publisher,
+            background=FixedBackground(np.zeros((18, 32, 3), dtype=np.uint8)),
+            executor=pool,
+        )
+        for frame_id in range(1, 12):
+            worker.process(_raw_frame(frame_id))
+        tracker.release.set()
+        worker._pending[1].result(timeout=5.0)
+        worker.process(_raw_frame(12))  # publishes 8, starts a run covering 9-12
+        worker._pending[1].result(timeout=5.0)
+        worker.process(Frame(13, 13_000, 64, 48, bytes(10)))  # bad buffer: preprocessing fails
+        tracker.release.clear()
+        worker.process(_raw_frame(14))  # run covering 14 stays in flight
+        worker.process(Frame(15, 15_000, 64, 48, bytes(10)))  # fails while a run is pending
+        tracker.release.set()
+        worker._pending[1].result(timeout=5.0)
+        worker.poll()
+    ids = [json.loads(m)["frame_id"] for m in publisher.messages if '"type":"shuttle"' in m]
+    assert ids == sorted(ids) and len(ids) == len(set(ids))
+    assert ids == list(range(1, 15))  # 15 dropped: it failed while the run for 14 was pending

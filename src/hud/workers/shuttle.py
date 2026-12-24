@@ -73,7 +73,8 @@ class ZmqPublisher:
         self._context = zmq.Context.instance()
         self._socket = self._context.socket(zmq.PUB)
         self._socket.setsockopt(zmq.LINGER, 0)
-        self._socket.setsockopt(zmq.SNDHWM, 4)
+        # One TrackNet run publishes up to seq_len (8) messages at once; keep the burst.
+        self._socket.setsockopt(zmq.SNDHWM, 32)
         self._socket.bind(endpoint)
 
     def send(self, message: str) -> None:
@@ -348,8 +349,12 @@ class ShuttleWorker:
             self._append_window(self._resize_frame(frame))
         except Exception:
             LOGGER.exception("Shuttle preprocessing failed at frame %s", frame.frame_id)
-            self._publish(frame.frame_id, frame.ts)
-            self.last_published_id = frame.frame_id
+            self._collect()
+            # A run still in flight covers older frames; publishing this one first would put
+            # messages out of frame order, so the bad frame is dropped instead.
+            if self._pending is None:
+                self._publish(frame.frame_id, frame.ts)
+                self.last_published_id = frame.frame_id
             self.poll()
             return
         self._collect()
