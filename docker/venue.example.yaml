@@ -1,0 +1,19 @@
+# Copy to docker/venue.yaml and edit for the venue; merged over config/default.yaml.
+source:
+  type: srt
+  path: srt://127.0.0.1:8890?streamid=read:cam
+  width: 1280
+  height: 720
+  fps: 60
+models:
+  players:
+    backend: tensorrt
+    path: /models/players.engine   # built from /models/yolo11s-pose.pt on first start
+  shuttle:
+    backend: tensorrt
+    path: /models/shuttle.engine   # built from /models/shuttle.onnx on first start
+    stride: 1                      # 2-4 on a GPU that cannot run TrackNet every frame (needs #74)
+recording:
+  directory: /data/recordings
+supervisor:
+  logs_dir: /data/logs
