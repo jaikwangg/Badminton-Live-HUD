@@ -147,10 +147,11 @@ stage 0–2 เป็นงาน**ประมวลผลหลังถ่า
 - โมเดล: TensorRT FP16 ทั้งสองตัว build บนเครื่องนี้
 - `pytest`: 200 passed, 5 skipped
 - benchmark 60 วิ: fusion 60 fps, p50 21.4 ms / p99 38.5 ms, worker ลูก 32 fps, worker ผู้เล่น 59.6 fps, drop 1645 เฟรม, VRAM 542 MiB
-- soak 3 ชม. (`soak_test.py --hours 3 --seed 1`, kill ทุก 15 นาที): **G2 และ G3 ผ่าน**
+- soak 3 ชม. (`soak_test.py --hours 3 --seed 1`, kill worker โมเดลทุก 15 นาที): **ผ่านส่วน "ไม่ล่ม + RAM/VRAM ไม่โตเกิน 5%" ของ G2 และส่วน "restart ภายใน 3 วิ" ของ G3**
+  - ยังไม่ได้ทดสอบ: กล้องหลุดแล้วต่อกลับเองใน 5 วิ (G2), kill server/recorder และเช็กว่า HUD ยังแสดงส่วนอื่นระหว่าง worker ล่ม (G3)
   - ไม่ล่ม
   - RSS ชั่วโมงแรกเทียบกับชั่วโมงสุดท้ายโต 0.85% (ต่ำสุด 2690 MiB, สูงสุด 3119 MiB)
-  - VRAM โต 0% (452 MiB)
+  - VRAM โต 0% (452 MiB ตลอด soak; 542 MiB ของ benchmark ด้านบนเป็นอีกรอบ)
   - kill 11 ครั้ง (players 5 ครั้ง, shuttle 6 ครั้ง) restart ภายใน 0.56–0.87 วิ
   - fps ไม่ต่ำกว่า 59.8 ตลอดการรัน
   - ยังไม่มีกราฟหน่วยความจำ เพราะไม่ได้ลง matplotlib ค่าดิบอยู่ใน `soak.csv` บนเครื่องนั้น
@@ -158,13 +159,13 @@ stage 0–2 เป็นงาน**ประมวลผลหลังถ่า
 เจอปัญหาบน Linux และวิธีแก้:
 - capture ที่ถูก SIGKILL ทิ้ง `/dev/shm/hud_frames` ไว้ ทำให้ capture ตัวใหม่ล่มด้วย `FileExistsError` ทุกครั้ง แก้ใน #70
 - extra `dev` ไม่มี `httpx` กับ `httpx2` ทำให้ติดตั้งใหม่แล้วเก็บเทสต์ไม่ได้ แก้ใน #70
-- ลง `ultralytics` แล้วมันอัปเกรด torch เป็น cu132 และ `cuda-bindings` เป็น 13.x ทำให้ TensorRT ของ worker ลูกขึ้น `cudaErrorInsufficientDriver` บน driver 12.4 ต้องลง torch cu124 และ `cuda-bindings==12.8.0` เอง ถ้าใช้ driver 560 ขึ้นไปน่าจะไม่เจอ
+- ลง `ultralytics` แล้วมันอัปเกรด torch เป็น cu132 และ `cuda-bindings` เป็น 13.x ทำให้ TensorRT ของ worker ลูกขึ้น `cudaErrorInsufficientDriver` บน driver 12.4 ต้องลง torch cu124 และ `cuda-bindings==12.8.0` เอง (driver ที่รองรับ CUDA 13 ยังไม่ได้ตรวจกับตารางของ NVIDIA)
 - recorder ไม่ fallback ไปใช้ ffmpeg ที่มากับ imageio-ffmpeg แบบ worker เสียง ถ้าไม่มี ffmpeg ในระบบ ให้ตั้ง `recording.ffmpeg` เป็น path ของไฟล์นั้นเอง
 
 **ยังค้าง**
 1. ความแม่นเทียบกับคลิปที่ label แล้ว (กำลังทำ): ID สลับ (เป้าใน GOALS: ไม่เกิน 2 ครั้งต่อนาที) และจำนวนช็อตเทียบกับ 45 ช็อตของ stage 2
 2. benchmark บน RTX 3060
-3. soak test 3 ชม. บน RTX 3060 (ผ่านแล้วบน 3050 Ti Laptop + Linux ดูด้านบน)
+3. soak test 3 ชม. บน RTX 3060 และส่วนที่ยังไม่ได้ทดสอบของ G2/G3: กล้องหลุดแล้วต่อกลับ, kill server/recorder (ส่วน RAM/VRAM และ restart worker โมเดลผ่านแล้วบน 3050 Ti Laptop + Linux ดูด้านบน)
 4. ~~รันบน Linux~~ ผ่านแล้ว 2026-12-22
 5. ให้คนที่ไม่ใช่ dev ลองคาลิเบรต แล้วจับเวลา (G7, เป้า ≤60 วิ)
 6. หน้า operator ที่ต่อเข้ามาหลังส่ง `point_suggested` ไปแล้วจะไม่เห็นคำแนะนำนั้น ต้องตัดสินเรื่อง contract ก่อน (เช่น เพิ่มฟิลด์ pending suggestions)
