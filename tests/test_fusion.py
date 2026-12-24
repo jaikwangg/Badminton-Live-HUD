@@ -1066,3 +1066,12 @@ def test_rally_reset_marks_rally_end_and_clears_shot_state(tmp_path) -> None:
     assert snapshot["shuttle"]["last_shot"] == {"by": None, "speed_kmh_est": None, "type": None}
     assert snapshot["shuttle"]["landing_xy_m_est"] is None
     assert state._shots.last_shot is None and not state._kf._turn_history
+
+
+def test_rally_reset_drops_a_suggestion_not_yet_sent(tmp_path) -> None:
+    state = FusionState(tmp_path / "court_calib.json")
+    state.suggest_point(5_000, 1)
+    state.reset_rally()
+    snapshot = state.snapshot()
+    assert snapshot["pending_points"] == []
+    assert not [e for e in snapshot["events"] if e["kind"] == "point_suggested"]

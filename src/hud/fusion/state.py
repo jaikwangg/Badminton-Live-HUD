@@ -496,6 +496,12 @@ class FusionState:
             self._kf.reset()
             self._shots.reset()
             self._sync_rally()
+            # A suggestion not yet sent must not go out after the reset either.
+            self._events = [
+                e
+                for e in self._events
+                if not (e["kind"] == "point_suggested" and e["ts"] in self._pending_points)
+            ]
             self._pending_points.clear()
 
     def swap_ids(self, first: int, second: int) -> None:
