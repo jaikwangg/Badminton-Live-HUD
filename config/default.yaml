@@ -47,6 +47,10 @@ models:
     # Frame crop [x1, y1, x2, y2] as image fractions applied before the model resize.
     # null = whole frame. a540 example: [0.0, 0.0417, 1.0, 0.625]
     crop: null
+    # Run TrackNet once per this many new frames; each run publishes all of them from its
+    # heatmaps. 1 = every frame; 2-4 for a GPU that cannot run it every frame (+stride-1 frames latency).
+    # Must be <= the model's seq_len (8 for TrackNetV3) or the worker refuses to start.
+    stride: 1
 bus:
   name: hud_frames
   slots: 4
@@ -118,7 +122,7 @@ fusion:
     end_gap_ms: 1800        # LESSONS §6
     shot_match_window_ms: 100
     shot_refractory_ms: 300
-    reach_ratio: 0.5        # a turn counts as a hit only within reach_ratio x bbox height of a player (LESSONS §5)
+    reach_ratio: 0.8        # a turn counts as a hit only within reach_ratio x bbox height of a player (LESSONS §5); 0.5 -> 0.8 from accuracy run 2 (#73), one 30 fps clip
     serve_still_ms: 2000    # a rally starts only on a shot after the shuttle was unseen or at rest this long; not tuned on real 60 fps clips
     # audio = alternate the hitter's side only after an audio-confirmed shot;
     # always = alternate on every shot; off = never alternate.
@@ -135,7 +139,7 @@ fusion:
     direction_max_gap_ms: 500  # direction memory survives a loss up to this gap; not tuned on real 60 fps clips
     rest_radius_px: 8.0     # detections within this radius count as the shuttle at rest; not tuned on real 60 fps clips
     rest_ms: 400.0          # at rest this long -> shuttle not in play; not tuned on real 60 fps clips
-    turn_points: 3          # accepted points before and after a reversal to confirm it; not tuned on real 60 fps clips
+    turn_points: 2          # accepted points before and after a reversal to confirm it; 3 -> 2 from accuracy run 2 (#73), not tuned on 60 fps clips
 server:
   ws_port: 8765
   http_port: 8080

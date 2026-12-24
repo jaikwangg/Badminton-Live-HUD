@@ -65,7 +65,9 @@ class SharedFrameRing:
                 # A SIGKILLed creator leaves the POSIX segment behind; reuse it so a restarted
                 # capture comes back and readers still mapped to it keep receiving frames.
                 self.shm = _attach_untracked(name)
-                if self.shm.size < size:
+                # Linux tmpfs keeps the exact size, so a different frame size means a different slot
+                # layout; Windows and macOS may round up to a page, so only too small is detectable.
+                if self.shm.size < size or (sys.platform == "linux" and self.shm.size != size):
                     self.shm.close()
                     self.shm.unlink()
                     self.shm = shared_memory.SharedMemory(name=name, create=True, size=size)

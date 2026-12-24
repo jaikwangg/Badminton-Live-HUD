@@ -234,7 +234,7 @@ def test_player_attribution_selects_player_nearest_shuttle_in_image() -> None:
 
 
 def test_doubles_hitter_is_nearest_player_on_that_side_at_hit_time() -> None:
-    detector = ShotDetector()
+    detector = ShotDetector(reach_ratio=0.5)
     players = [
         {"id": 0, "team": 0, "side": 0, "bbox": [100, 500, 200, 700]},
         {"id": 1, "team": 0, "side": 0, "bbox": [800, 500, 900, 700]},

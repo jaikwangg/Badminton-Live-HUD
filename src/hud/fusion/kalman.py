@@ -51,7 +51,7 @@ class ShuttleKalmanFilter:
         direction_max_gap_ms: float = 500.0,
         rest_radius_px: float = 8.0,
         rest_ms: float = 400.0,
-        turn_points: int = 3,
+        turn_points: int = 2,
     ) -> None:
         # A reversal counts only when turn_points accepted points before and after the vertex
         # each run straight: a single-point turn test fires on apexes, jitter and false
