@@ -233,3 +233,21 @@ def test_ring_creator_reuses_segment_left_by_killed_creator() -> None:
         second.close()
         first.close()
         first.unlink()
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="segment sizes may be page-rounded")
+def test_ring_creator_recreates_leftover_segment_of_another_frame_size() -> None:
+    name = f"hud_test_{uuid.uuid4().hex}"
+    old = SharedFrameRing(name, 16, 8)
+    old.write(FakeImage(16, 8, 7), 5)
+    try:
+        new = SharedFrameRing(name, 8, 4)  # smaller frames: the old layout must not be reused
+        try:
+            assert new.shm.size == new.slot_size * 4
+            assert new.read_latest() is None
+            assert new.write(FakeImage(8, 4, 1), 9) == 1
+        finally:
+            new.close()
+            new.unlink()
+    finally:
+        old.close()

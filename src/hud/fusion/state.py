@@ -129,7 +129,7 @@ class FusionState:
             direction_max_gap_ms=float(shuttle.get("direction_max_gap_ms", 500.0)),
             rest_radius_px=float(shuttle.get("rest_radius_px", 8.0)),
             rest_ms=float(shuttle.get("rest_ms", 400.0)),
-            turn_points=int(shuttle.get("turn_points", 3)),
+            turn_points=int(shuttle.get("turn_points", 2)),
         )
         self._fsm = RallyFSM(
             homography=self.homography,
@@ -141,7 +141,7 @@ class FusionState:
         self._shots = ShotDetector(
             match_window_ms=float(rally.get("shot_match_window_ms", 100.0)),
             refractory_ms=float(rally.get("shot_refractory_ms", 300.0)),
-            reach_ratio=float(rally.get("reach_ratio", 0.5)),
+            reach_ratio=float(rally.get("reach_ratio", 0.8)),
         )
         self._workers = {
             name: {"status": "down", "last_seen": 0.0, "fps": None} for name in _WORKERS

@@ -78,7 +78,7 @@ class ShotDetector:
         self,
         match_window_ms: float = 100.0,
         refractory_ms: float = 300.0,
-        reach_ratio: float = 0.5,
+        reach_ratio: float = 0.8,
     ) -> None:
         self.match_window_ns = int(match_window_ms * 1_000_000)
         # Two candidates closer than this are one hit; the stronger is kept.
