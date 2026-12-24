@@ -43,7 +43,18 @@ def test_state_matches_contract_and_emits_null_unknowns(tmp_path) -> None:
     )
     state.ingest(HeartbeatMessage(worker="players", ts=1_000_000, fps=60.0, proc_ms=5.0).to_json())
     snapshot = state.snapshot()
-    assert set(snapshot) == {"v", "ts", "match", "rally", "players", "shuttle", "events", "health"}
+    assert set(snapshot) == {
+        "v",
+        "ts",
+        "match",
+        "rally",
+        "players",
+        "shuttle",
+        "events",
+        "pending_points",
+        "health",
+    }
+    assert snapshot["pending_points"] == []
     assert snapshot["v"] == 1
     assert snapshot["players"][0]["court_xy_m"] is None
     assert snapshot["players"][0]["speed_mps"] is None
@@ -282,6 +293,7 @@ def test_operator_api_and_websocket_serve_contract_state(tmp_path) -> None:
                 "players",
                 "shuttle",
                 "events",
+                "pending_points",
                 "health",
             }
 
@@ -1012,3 +1024,45 @@ def test_serve_builds_state_with_configured_calibration_path(tmp_path, monkeypat
     monkeypatch.setattr(uvicorn.Server, "serve", fake_serve)
     asyncio.run(operator_api.serve(str(config_path)))
     assert seen["state"].calibration_path == calibration
+
+
+def test_pending_points_list_every_unanswered_suggestion_in_every_snapshot(tmp_path) -> None:
+    state = FusionState(tmp_path / "court_calib.json")
+    state.suggest_point(20, 1)
+    state.suggest_point(10, 0)
+    state.snapshot()  # drains the point_suggested events
+    # A page connecting now gets no events but still sees both suggestions, sorted by ts.
+    snapshot = state.snapshot()
+    assert snapshot["events"] == []
+    assert [p["ts"] for p in snapshot["pending_points"]] == [10, 20]
+    assert snapshot["pending_points"][0]["data"]["suggested_side"] == 0
+    state.confirm_point(10, accept=True)
+    assert [p["ts"] for p in state.snapshot()["pending_points"]] == [20]
+    state.reset_rally()
+    assert state.snapshot()["pending_points"] == []
+
+
+def test_rally_reset_marks_rally_end_and_clears_shot_state(tmp_path) -> None:
+    state = FusionState(tmp_path / "court_calib.json")
+    ms = 1_000_000
+    for i, y in enumerate([100, 90, 80, 70]):  # rising shuttle: direction history builds up
+        state.ingest(
+            ShuttleMessage(
+                frame_id=i + 1, ts=(i + 1) * 17 * ms, visible=True, px=[50.0, float(y)], conf=0.9
+            ).to_json()
+        )
+    state._fsm.on_shot(
+        state._shots.register_direction_change(
+            80 * ms, px=[50.0, 70.0], players=[], audio_degraded=True
+        )
+    )
+    state._sync_rally()
+    assert state.snapshot()["rally"]["active"] is True
+    state.reset_rally()
+    snapshot = state.snapshot()
+    end = [e for e in snapshot["events"] if e["kind"] == "rally_end"]
+    assert len(end) == 1 and end[0]["data"]["reset"] is True
+    assert snapshot["rally"] == {"active": False, "n": 1, "t_ms": 0, "shots": 0}
+    assert snapshot["shuttle"]["last_shot"] == {"by": None, "speed_kmh_est": None, "type": None}
+    assert snapshot["shuttle"]["landing_xy_m_est"] is None
+    assert state._shots.last_shot is None and not state._kf._turn_history
