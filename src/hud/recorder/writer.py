@@ -61,6 +61,7 @@ def empty_game_state(ts: int, mode: str = "singles") -> dict[str, Any]:
             "last_shot": {"by": None, "speed_kmh_est": None, "type": None},
         },
         "events": [],
+        "pending_points": [],
         "health": {
             "fps": None,
             "latency_ms_p50": None,

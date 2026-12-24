@@ -80,6 +80,7 @@ def make_state(ts: int, elapsed_s: float, mode: str = "singles") -> dict[str, An
             "last_shot": {"by": 1, "speed_kmh_est": 150, "type": "clear"},
         },
         "events": [],
+        "pending_points": [],
         "health": {
             "fps": 60.0,
             "latency_ms_p50": 128.0,

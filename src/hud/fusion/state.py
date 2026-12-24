@@ -37,7 +37,17 @@ def validate_game_state(value: dict[str, Any]) -> None:
     """Raise ValueError when a GameState is missing or violates Contract v1 fields."""
     if value.get("v") != 1 or not isinstance(value.get("ts"), int):
         raise ValueError("GameState requires integer v=1 and monotonic ts")
-    if set(value) != {"v", "ts", "match", "rally", "players", "shuttle", "events", "health"}:
+    if set(value) != {
+        "v",
+        "ts",
+        "match",
+        "rally",
+        "players",
+        "shuttle",
+        "events",
+        "pending_points",
+        "health",
+    }:
         raise ValueError("GameState top-level fields do not match Contract v1")
     match = value["match"]
     mode = match.get("mode")
@@ -479,9 +489,19 @@ class FusionState:
                 self._check_end_change(team)
 
     def reset_rally(self) -> None:
+        """CONTRACTS /api/rally/reset: drop the rally; score, players and calibration stay."""
         with self._lock:
-            self._fsm.reset_to_idle()
+            self._fsm.reset_to_idle(reset=True)
+            # Shuttle direction and unmatched shot candidates must not carry into the next rally.
+            self._kf.reset()
+            self._shots.reset()
             self._sync_rally()
+            # A suggestion not yet sent must not go out after the reset either.
+            self._events = [
+                e
+                for e in self._events
+                if not (e["kind"] == "point_suggested" and e["ts"] in self._pending_points)
+            ]
             self._pending_points.clear()
 
     def swap_ids(self, first: int, second: int) -> None:
@@ -565,6 +585,11 @@ class FusionState:
                 "players": players,
                 "shuttle": json.loads(json.dumps(self._shuttle)),
                 "events": list(events),
+                # Every unanswered suggestion, so an operator page that (re)connects sees it.
+                "pending_points": [
+                    {"ts": ts, "data": json.loads(json.dumps(data))}
+                    for ts, data in sorted(self._pending_points.items())
+                ],
                 "health": {
                     "fps": self._capture_fps(),
                     "latency_ms_p50": p50,

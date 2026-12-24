@@ -279,20 +279,24 @@ class RallyFSM:
             {"ts": self.end_ts, "kind": "point_suggested", "data": suggestion}
         )
 
-    def _emit_rally_end(self, ts: int) -> None:
+    def _emit_rally_end(self, ts: int, *, reset: bool = False) -> None:
         # Every emitted rally_start gets exactly one rally_end, false starts included.
-        self._pending_events.append(
-            {
-                "ts": ts,
-                "kind": "rally_end",
-                "data": {"n": self.rally_n, "t_ms": self.current_t_ms, "shots": self.shots_count},
-            }
-        )
+        data: dict[str, Any] = {
+            "n": self.rally_n,
+            "t_ms": self.current_t_ms,
+            "shots": self.shots_count,
+        }
+        if reset:
+            data["reset"] = True  # absent on a normal end (CONTRACTS)
+        self._pending_events.append({"ts": ts, "kind": "rally_end", "data": data})
 
-    def reset_to_idle(self) -> None:
-        """Transition any state -> IDLE; an active rally is closed with rally_end first."""
+    def reset_to_idle(self, *, reset: bool = False) -> None:
+        """Transition any state -> IDLE; an active rally is closed with rally_end first.
+
+        ``reset`` marks that rally_end with ``"reset": true`` (operator /api/rally/reset).
+        """
         if self.is_active:
-            self._emit_rally_end(self.start_ts + self.current_t_ms * 1_000_000)
+            self._emit_rally_end(self.start_ts + self.current_t_ms * 1_000_000, reset=reset)
         self.state = RallyState.IDLE
         self.current_t_ms = 0
         self.shots_count = 0

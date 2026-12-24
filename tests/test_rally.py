@@ -568,6 +568,10 @@ def test_operator_reset_mid_rally_closes_it_with_rally_end() -> None:
     events = fsm.drain_events()
     assert [e["kind"] for e in events] == ["rally_start", "shot", "rally_end"]
     assert events[-1]["ts"] == 1_700 * ms
+    assert "reset" not in events[-1]["data"]  # absent on a non-operator end
+    fsm.on_shot(ShotInfo(ts=5_000 * ms, by=0, speed_kmh_est=None))
+    fsm.reset_to_idle(reset=True)
+    assert fsm.drain_events()[-1]["data"]["reset"] is True
     fsm.reset_to_idle()  # already idle: nothing more
     assert fsm.drain_events() == []
 

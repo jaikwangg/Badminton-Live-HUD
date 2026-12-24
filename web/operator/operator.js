@@ -311,10 +311,19 @@
         return badge;
       }),
     );
-    // Keyed by ts: a later event with the same ts replaces the shown one rather than adding another.
-    const suggestion = (state.events || []).findLast(
-      (item) => item.kind === "point_suggested" && !answeredPoints.has(item.ts),
-    );
+    // pending_points (every unanswered suggestion) is the source of truth, so a page that
+    // (re)connects late still sees it; older servers only send point_suggested events.
+    // Keyed by ts: a later entry with the same ts replaces the shown one rather than adding another.
+    const pending = Array.isArray(state.pending_points);
+    const suggestion = pending
+      ? state.pending_points.findLast((item) => !answeredPoints.has(item.ts))
+      : (state.events || []).findLast(
+          (item) => item.kind === "point_suggested" && !answeredPoints.has(item.ts),
+        );
+    if (pending && !suggestion && pendingPoint) {
+      pendingPoint = null; // answered or reset elsewhere
+      $("#point-suggestion").hidden = true;
+    }
     if (suggestion) {
       const team = suggestion.data?.suggested_team ?? suggestion.data?.suggested_side;
       pendingPoint = { ts: suggestion.ts };
