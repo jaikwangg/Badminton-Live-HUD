@@ -57,6 +57,11 @@ class FakeTracker:
         self.calls.append((frames, background))
         return True, [12.0, 9.0], 0.8
 
+    def infer_at(
+        self, frames: Sequence[ResizedFrame], background: np.ndarray, indices: Sequence[int]
+    ) -> list[tuple[bool, list[float] | None, float | None]]:
+        return [self.infer(frames, background)] * len(indices)
+
 
 class FixedBackground:
     def __init__(self, image: np.ndarray | None) -> None:
@@ -490,3 +495,82 @@ def test_fast_start_background_is_ready_after_warmup_then_widens() -> None:
 
 def test_without_warmup_first_background_waits_for_the_full_span() -> None:
     assert 8.0 <= _first_backgrounds(10.0, 9.0)[0] <= 8.15
+
+
+def test_tracker_infer_at_reads_each_requested_heatmap_in_one_run() -> None:
+    session = FakeSession()
+    session.output[0, 5, 100:104, 200:204] = 0.9
+    session.output[0, 7, 50:54, 60:64] = 0.8
+    tracker = TrackNetV3Tracker("unused.onnx", "onnxruntime", session=session, morph_kernel_size=1)
+    frames = [_resized_frame(i + 1) for i in range(8)]
+    results = tracker.infer_at(frames, np.zeros((288, 512, 3), dtype=np.uint8), [5, 6, 7])
+    assert session.run_count == 1
+    assert [visible for visible, _, _ in results] == [True, False, True]
+    assert results[0][2] == pytest.approx(0.9)
+    assert results[2][2] == pytest.approx(0.8)
+
+
+def test_each_run_publishes_every_new_frame_of_the_window() -> None:
+    tracker, publisher = SlowTracker(), FakePublisher()
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        worker = ShuttleWorker(
+            tracker,
+            publisher,
+            background=FixedBackground(np.zeros((18, 32, 3), dtype=np.uint8)),
+            executor=pool,
+        )
+        for frame_id in range(1, 12):  # frame 8 starts a run; 9-11 arrive while it is busy
+            worker.process(_raw_frame(frame_id))
+        tracker.release.set()
+        worker._pending[1].result(timeout=5.0)
+        worker.process(_raw_frame(12))  # publishes 8, then one run covers 9-12
+        worker._pending[1].result(timeout=5.0)
+        worker.poll()
+    shuttle = [json.loads(m) for m in publisher.messages if '"type":"shuttle"' in m]
+    assert [m["frame_id"] for m in shuttle] == list(range(1, 13))
+    assert all(m["conf"] == 0.8 for m in shuttle[7:])
+    assert len(tracker.calls) == 2
+
+
+def test_stride_waits_for_that_many_new_frames() -> None:
+    tracker, publisher = FakeTracker(), FakePublisher()
+    worker = ShuttleWorker(
+        tracker,
+        publisher,
+        background=FixedBackground(np.zeros((18, 32, 3), dtype=np.uint8)),
+        stride=2,
+    )
+    for frame_id in range(1, 13):
+        worker.process(_raw_frame(frame_id))
+    shuttle = [json.loads(m) for m in publisher.messages if '"type":"shuttle"' in m]
+    assert [m["frame_id"] for m in shuttle] == list(range(1, 12))  # 12 waits for 13
+    assert len(tracker.calls) == 2  # runs at 9 (covers 8-9) and 11 (covers 10-11)
+    with pytest.raises(ValueError):
+        ShuttleWorker(tracker, publisher, stride=9)
+
+
+def test_preprocessing_failure_keeps_messages_in_frame_order() -> None:
+    tracker, publisher = SlowTracker(), FakePublisher()
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        worker = ShuttleWorker(
+            tracker,
+            publisher,
+            background=FixedBackground(np.zeros((18, 32, 3), dtype=np.uint8)),
+            executor=pool,
+        )
+        for frame_id in range(1, 12):
+            worker.process(_raw_frame(frame_id))
+        tracker.release.set()
+        worker._pending[1].result(timeout=5.0)
+        worker.process(_raw_frame(12))  # publishes 8, starts a run covering 9-12
+        worker._pending[1].result(timeout=5.0)
+        worker.process(Frame(13, 13_000, 64, 48, bytes(10)))  # bad buffer: preprocessing fails
+        tracker.release.clear()
+        worker.process(_raw_frame(14))  # run covering 14 stays in flight
+        worker.process(Frame(15, 15_000, 64, 48, bytes(10)))  # fails while a run is pending
+        tracker.release.set()
+        worker._pending[1].result(timeout=5.0)
+        worker.poll()
+    ids = [json.loads(m)["frame_id"] for m in publisher.messages if '"type":"shuttle"' in m]
+    assert ids == sorted(ids) and len(ids) == len(set(ids))
+    assert ids == list(range(1, 15))  # 15 dropped: it failed while the run for 14 was pending
