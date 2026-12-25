@@ -53,6 +53,19 @@ def test_worker_emits_feet_ids_and_contract_version() -> None:
     assert heartbeat["proc_ms"] is not None
 
 
+def test_heartbeat_fps_is_the_rate_since_the_last_heartbeat(monkeypatch) -> None:
+    clock = [100.0]
+    monkeypatch.setattr(players_worker.time, "monotonic", lambda: clock[0])
+    publisher = FakePublisher()
+    worker = PlayersWorker(FakeDetector(), publisher)
+    clock[0] += 10.0  # model load and the wait for capture's first frame
+    for k in range(61):
+        clock[0] = 110.0 + k / 60
+        worker.process(k + 1, k, 200, 100, bytes(200 * 100 * 3))
+    beats = [json.loads(m) for m in publisher.messages if '"heartbeat"' in m]
+    assert len(beats) == 2 and beats[-1]["fps"] == pytest.approx(60.0)
+
+
 def test_heartbeat_is_printed_for_supervisor(capsys) -> None:
     worker = PlayersWorker(FakeDetector(), FakePublisher())
     worker.process(7, 1234, 200, 100, bytes(200 * 100 * 3))
