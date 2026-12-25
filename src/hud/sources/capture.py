@@ -25,7 +25,12 @@ def create_source(config: AppConfig) -> Source:
         device = int(settings.path) if settings.path is not None else 0
         return CameraSource(device, width=settings.width, height=settings.height)
     if settings.type == "srt" and settings.path:
-        return SRTSource(settings.path, width=settings.width, height=settings.height)
+        return SRTSource(
+            settings.path,
+            width=settings.width,
+            height=settings.height,
+            ffmpeg=str(config.recording.get("ffmpeg", "ffmpeg")),
+        )
     raise ValueError(
         f"Invalid source configuration: type={settings.type!r}, path={settings.path!r}"
     )
