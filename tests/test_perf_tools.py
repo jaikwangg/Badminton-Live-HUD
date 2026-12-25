@@ -21,7 +21,8 @@ def test_percentile_nearest_rank() -> None:
 
 def test_g1_thresholds() -> None:
     assert benchmark.g1_failures(60.0, 150.0, 250.0) == []
-    assert len(benchmark.g1_failures(59.9, 150.1, 250.1)) == 3
+    assert benchmark.g1_failures(59.5, 150.0, 250.0) == []  # rounds to 60
+    assert len(benchmark.g1_failures(59.49, 150.1, 250.1)) == 3
     assert len(benchmark.g1_failures(None, None, None)) == 3
 
 
