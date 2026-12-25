@@ -64,7 +64,7 @@ class PlayersWorker:
         self.app = app
         self._last_heartbeat = 0.0
         self._processed = 0
-        self._started = time.monotonic()
+        self._window_start = time.monotonic()
         self._last_proc_ms: float | None = None
         self._last_ts = 0
         self._failing_since: float | None = None
@@ -75,13 +75,17 @@ class PlayersWorker:
         message = HeartbeatMessage(
             worker="players",
             ts=self._last_ts,
-            fps=self._processed / max(now - self._started, 1e-9),
+            # Rate since the previous heartbeat: an average since start counts model load and
+            # the wait for the first frame, and reads ~27 fps while 34.5 frames/s go out.
+            fps=self._processed / max(now - self._window_start, 1e-9),
             proc_ms=self._last_proc_ms,
         ).to_json()
         self.publisher.send(message)
         # The supervisor watches heartbeat lines on this worker's stdout.
         print(message, flush=True)
         self._last_heartbeat = now
+        self._processed = 0
+        self._window_start = now
 
     def _inside_roi(self, x: float, y: float, width: int, height: int) -> bool:
         if self.roi is None:
