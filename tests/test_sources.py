@@ -75,6 +75,9 @@ def test_source_type_selects_configured_backend() -> None:
     srt_config = AppConfig(source=SourceConfig(type="srt", path="srt://127.0.0.1:9000"))
     assert isinstance(create_source(file_config), FileReplaySource)
     assert isinstance(create_source(srt_config), SRTSource)
+    srt_config.recording["ffmpeg"] = "/opt/ffmpeg/bin/ffmpeg"
+    source = create_source(srt_config)
+    assert isinstance(source, SRTSource) and source.ffmpeg == "/opt/ffmpeg/bin/ffmpeg"
 
 
 def test_source_type_without_required_path_is_rejected() -> None:

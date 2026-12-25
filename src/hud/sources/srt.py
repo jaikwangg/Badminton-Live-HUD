@@ -10,10 +10,13 @@ from hud.sources.base import Source, to_frame
 
 
 class SRTSource(Source):
-    def __init__(self, url: str, *, width: int = 1280, height: int = 720) -> None:
+    def __init__(
+        self, url: str, *, width: int = 1280, height: int = 720, ffmpeg: str = "ffmpeg"
+    ) -> None:
         self.url = url
         self.width = width
         self.height = height
+        self.ffmpeg = ffmpeg  # recording.ffmpeg, shared with the recorder and audio worker
         self._capture: Any = None
         self._ffmpeg: subprocess.Popen[bytes] | None = None
         self._frame_id = 0
@@ -32,7 +35,7 @@ class SRTSource(Source):
         capture.release()
         self._ffmpeg = subprocess.Popen(
             [
-                "ffmpeg",
+                self.ffmpeg,
                 "-loglevel",
                 "error",
                 "-i",
