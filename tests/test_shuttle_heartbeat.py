@@ -54,5 +54,5 @@ def test_heartbeat_fps_is_the_rate_since_the_last_heartbeat(monkeypatch, capsys)
     worker._heartbeat()
     clock[0], worker.processed = 111.0, 61  # then 60 frames in one second
     worker._heartbeat()
-    beats = [json.loads(line) for line in capsys.readouterr().out.split()]
+    beats = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     assert beats[-1]["fps"] == pytest.approx(60.0)
