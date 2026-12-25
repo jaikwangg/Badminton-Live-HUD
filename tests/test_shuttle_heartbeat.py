@@ -4,9 +4,11 @@ import json
 from collections.abc import Sequence
 
 import numpy as np
+import pytest
 
 from hud.bus.messages import Frame
 from hud.models.shuttle import ResizedFrame
+from hud.workers import shuttle as shuttle_worker
 from hud.workers.shuttle import ShuttleWorker
 
 
@@ -42,3 +44,15 @@ def test_heartbeat_is_printed_for_supervisor(capsys) -> None:
     worker.process(Frame(1, 1000, 4, 2, bytes(4 * 2 * 3)))
     line = capsys.readouterr().out.strip()
     assert json.loads(line)["worker"] == "shuttle"
+
+
+def test_heartbeat_fps_is_the_rate_since_the_last_heartbeat(monkeypatch, capsys) -> None:
+    clock = [100.0]
+    monkeypatch.setattr(shuttle_worker.time, "monotonic", lambda: clock[0])
+    worker = ShuttleWorker(NullTracker(), NullPublisher())
+    clock[0], worker.processed = 110.0, 1  # 10 s of model load before the first frame
+    worker._heartbeat()
+    clock[0], worker.processed = 111.0, 61  # then 60 frames in one second
+    worker._heartbeat()
+    beats = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert beats[-1]["fps"] == pytest.approx(60.0)
