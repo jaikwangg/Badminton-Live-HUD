@@ -232,6 +232,7 @@ class ShuttleWorker:
         self.last_heartbeat = 0.0
         self.started = time.monotonic()
         self.processed = 0
+        self._beat_at, self._beat_processed = self.started, 0
         self.last_proc_ms: float | None = None
         self.last_ts = 0
 
@@ -240,12 +241,15 @@ class ShuttleWorker:
         message = HeartbeatMessage(
             worker="shuttle",
             ts=self.last_ts,
-            fps=self.processed / max(now - self.started, 1e-9),
+            # Rate since the previous heartbeat, not since start (model load and the wait for
+            # the first frame would pull an all-time average down).
+            fps=(self.processed - self._beat_processed) / max(now - self._beat_at, 1e-9),
             proc_ms=self.last_proc_ms,
         ).to_json()
         self.publisher.send(message)
         print(message, flush=True)
         self.last_heartbeat = now
+        self._beat_at, self._beat_processed = now, self.processed
 
     def _resize_frame(self, frame: Frame) -> ResizedFrame:
         x0, y0, x1, y1 = crop_box(frame.width, frame.height, self.crop)
