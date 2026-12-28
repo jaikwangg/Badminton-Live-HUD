@@ -78,6 +78,8 @@ def test_source_type_selects_configured_backend() -> None:
     srt_config.recording["ffmpeg"] = "/opt/ffmpeg/bin/ffmpeg"
     source = create_source(srt_config)
     assert isinstance(source, SRTSource) and source.ffmpeg == "/opt/ffmpeg/bin/ffmpeg"
+    srt_config.source.probe_s = 2.5
+    assert create_source(srt_config).probe_s == 2.5
 
 
 def test_source_type_without_required_path_is_rejected() -> None:
@@ -133,3 +135,32 @@ def test_capture_keeps_heartbeating_while_reconnecting(
     process.run()
     beats = [line for line in capsys.readouterr().out.splitlines() if "heartbeat" in line]
     assert len(beats) >= 9  # roughly one per second, never a 3 s gap
+
+
+def test_capture_does_not_spin_on_a_source_that_returns_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    clock = [0.0]
+    monkeypatch.setattr(capture.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(capture.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s))
+    reads = [0]
+
+    class EmptySource(Source):
+        def open(self) -> None:
+            pass
+
+        def read(self) -> Frame | None:
+            reads[0] += 1
+            if clock[0] > 5 or reads[0] > 100_000:  # the guard stops a spinning loop
+                process.stop()
+            return None
+
+        def close(self) -> None:
+            pass
+
+    config = _capture_config()
+    config.source.max_backoff_s = 0.5
+    process = CaptureProcess(config, EmptySource)
+    assert process.max_backoff_s == 0.5
+    process.run()
+    assert reads[0] < 1_000  # about one read per 10 ms while waiting to reconnect

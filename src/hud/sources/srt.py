@@ -11,12 +11,19 @@ from hud.sources.base import Source, to_frame
 
 class SRTSource(Source):
     def __init__(
-        self, url: str, *, width: int = 1280, height: int = 720, ffmpeg: str = "ffmpeg"
+        self,
+        url: str,
+        *,
+        width: int = 1280,
+        height: int = 720,
+        ffmpeg: str = "ffmpeg",
+        probe_s: float = 1.0,
     ) -> None:
         self.url = url
         self.width = width
         self.height = height
         self.ffmpeg = ffmpeg  # recording.ffmpeg, shared with the recorder and audio worker
+        self.probe_s = probe_s  # source.probe_s
         self._capture: Any = None
         self._ffmpeg: subprocess.Popen[bytes] | None = None
         self._frame_id = 0
@@ -39,12 +46,9 @@ class SRTSource(Source):
                 "-loglevel",
                 "error",
                 # ffmpeg's default probing held the first frame for 5.2 s, past the supervisor's
-                # 3 s heartbeat timeout, so every reconnect was killed mid-open. Capped at 1 s.
-                # ponytail: fixed cap; move to source config (T01) if a camera's GOP needs more.
-                "-probesize",
-                "1000000",
+                # 3 s heartbeat timeout, so every reconnect was killed mid-open (#85).
                 "-analyzeduration",
-                "1000000",
+                str(int(self.probe_s * 1_000_000)),
                 "-i",
                 self.url,
                 "-f",
