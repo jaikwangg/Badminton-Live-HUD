@@ -38,6 +38,13 @@ class SRTSource(Source):
                 self.ffmpeg,
                 "-loglevel",
                 "error",
+                # ffmpeg's default probing held the first frame for 5.2 s, past the supervisor's
+                # 3 s heartbeat timeout, so every reconnect was killed mid-open. Capped at 1 s.
+                # ponytail: fixed cap; move to source config (T01) if a camera's GOP needs more.
+                "-probesize",
+                "1000000",
+                "-analyzeduration",
+                "1000000",
                 "-i",
                 self.url,
                 "-f",

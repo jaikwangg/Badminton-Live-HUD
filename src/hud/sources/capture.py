@@ -43,7 +43,8 @@ class CaptureProcess:
         source_factory: Callable[[], Source] | None = None,
         *,
         reconnect_after_s: float = 1.0,
-        max_backoff_s: float = 5.0,
+        # G2 allows 5 s from camera back to frames; a 5 s backoff alone would use all of it.
+        max_backoff_s: float = 1.0,
     ) -> None:
         self.config = config
         self.source_factory = source_factory or (lambda: create_source(config))
