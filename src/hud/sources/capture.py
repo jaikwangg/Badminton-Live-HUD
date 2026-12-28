@@ -30,6 +30,7 @@ def create_source(config: AppConfig) -> Source:
             width=settings.width,
             height=settings.height,
             ffmpeg=str(config.recording.get("ffmpeg", "ffmpeg")),
+            probe_s=settings.probe_s,
         )
     raise ValueError(
         f"Invalid source configuration: type={settings.type!r}, path={settings.path!r}"
@@ -43,13 +44,11 @@ class CaptureProcess:
         source_factory: Callable[[], Source] | None = None,
         *,
         reconnect_after_s: float = 1.0,
-        # G2 allows 5 s from camera back to frames; a 5 s backoff alone would use all of it.
-        max_backoff_s: float = 1.0,
     ) -> None:
         self.config = config
         self.source_factory = source_factory or (lambda: create_source(config))
         self.reconnect_after_s = reconnect_after_s
-        self.max_backoff_s = max_backoff_s
+        self.max_backoff_s = config.source.max_backoff_s
         self._stop = False
 
     def run(self) -> None:
@@ -124,6 +123,10 @@ class CaptureProcess:
                     source.close()
                     source = None
                     wait_backoff()
+                else:
+                    # A source that returns nothing at once (file end, ffmpeg exited) would
+                    # otherwise be read in a tight loop until reconnect_after_s.
+                    time.sleep(0.01)
                 heartbeat(frame.ts if frame is not None else None)
         finally:
             if source is not None:
