@@ -5,6 +5,8 @@ source:
   height: 720
   fps: 60
   loop: false
+  probe_s: 1.0         # SRT/ffmpeg stream probing cap; raise for a camera whose GOP is longer (#85)
+  max_backoff_s: 1.0   # longest wait between reconnect attempts; G2 allows 5 s from camera back to frames (#85)
 models:
   players:
     backend: onnxruntime

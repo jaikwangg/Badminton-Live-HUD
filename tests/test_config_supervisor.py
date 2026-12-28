@@ -11,7 +11,14 @@ import pytest
 
 from hud import config as hud_config
 from hud import supervisor as supervisor_module
-from hud.config import AppConfig, BusConfig, SupervisorConfig, endpoint, load_config
+from hud.config import (
+    AppConfig,
+    BusConfig,
+    SourceConfig,
+    SupervisorConfig,
+    endpoint,
+    load_config,
+)
 from hud.supervisor import Supervisor, next_restart_delay, resolve_command
 
 
@@ -67,6 +74,8 @@ def test_default_config_matches_code_defaults(monkeypatch: pytest.MonkeyPatch) -
 
     monkeypatch.delenv("HUD_DEFAULT_CONFIG", raising=False)
     config = load_config()
+    for key in ("probe_s", "max_backoff_s"):
+        assert getattr(config.source, key) == getattr(SourceConfig(), key)
     kf = inspect.signature(ShuttleKalmanFilter).parameters
     for key in ("direction_max_gap_ms", "rest_radius_px", "rest_ms", "turn_points"):
         assert config.fusion["shuttle"][key] == kf[key].default
