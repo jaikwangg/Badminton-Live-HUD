@@ -19,6 +19,8 @@ class SourceConfig:
     height: int = 720
     fps: float = 60.0
     loop: bool = False
+    probe_s: float = 1.0
+    max_backoff_s: float = 1.0
 
 
 @dataclass(slots=True)
