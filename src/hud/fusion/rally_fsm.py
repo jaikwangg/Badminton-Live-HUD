@@ -49,7 +49,7 @@ class RallyFSM:
         # When the side of a shot comes from alternation: "always", "off", or "audio" = only
         # after an audio-confirmed shot. Vision-only candidates are about half false (accuracy
         # run 1), and one false shot would flip every later side of the rally.
-        # Proposed config key: `fusion.rally.alternation`.
+        # Config key: `fusion.rally.alternation`.
         self.alternation = alternation
         self.mode = mode
         # Image -> court homography; the caller keeps it in sync with calibration.
@@ -59,12 +59,12 @@ class RallyFSM:
         # Landings further than this outside the court are homography/detection errors.
         self.landing_margin_m = landing_margin_m
         # A shuttle seen at rest this soon after the rally ended lies where it landed.
-        # Proposed config key: `fusion.rally.rest_landing_ms`.
+        # Config key: `fusion.rally.rest_landing_ms`.
         self.rest_landing_ns = int(rest_landing_ms * 1_000_000)
         self._rest_landing_used = False
         # A rally starts only on a serve-like shot: the first shot after the shuttle stayed
         # unseen or at rest this long. Warm-up and handling hits mid-flow start nothing.
-        # Proposed config key: `fusion.rally.serve_still_ms`.
+        # Config key: `fusion.rally.serve_still_ms`.
         self.serve_still_ns = int(serve_still_ms * 1_000_000)
         self._last_flight_ts: int | None = None
         self._serve_armed = True  # unknown history at startup: let the first shot serve

@@ -85,10 +85,10 @@ class ShotDetector:
         # Two candidates closer than this are one hit; the stronger is kept.
         self.refractory_ns = int(refractory_ms * 1_000_000)
         # A hit happens within racket reach: shuttle-to-bbox gap <= reach_ratio x bbox height
-        # (LESSONS 5). Proposed config key: `fusion.rally.reach_ratio`.
+        # (LESSONS 5). Config key: `fusion.rally.reach_ratio`.
         self.reach_ratio = reach_ratio
         # False: a turn within reach is a shot on its own and a matching audio hit only raises
-        # its evidence, for halls where the mic misses most hits. Proposed config key:
+        # its evidence, for halls where the mic misses most hits. Config key:
         # `fusion.rally.audio_required`.
         self.audio_required = audio_required
 
