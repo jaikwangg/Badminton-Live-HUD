@@ -49,6 +49,10 @@ models:
     # Frame crop [x1, y1, x2, y2] as image fractions applied before the model resize.
     # null = whole frame. a540 example: [0.0, 0.0417, 1.0, 0.625]
     crop: null
+    # Court region [[x, y], ...] in source pixels: our court plus the air above it. Detections
+    # outside are dropped, so a neighbouring court's shuttle can't win (#89). null = whole frame.
+    # Needs per-venue setup; IMG_5341 example (1080p): [[480,0],[1440,0],[1440,600],[1920,800],[1920,1080],[0,1080],[0,800],[480,600]]
+    region_px: null
     # Run TrackNet once per this many new frames; each run publishes all of them from its
     # heatmaps. 1 = every frame; 2-4 for a GPU that cannot run it every frame (+stride-1 frames latency).
     # Must be <= the model's seq_len (8 for TrackNetV3) or the worker refuses to start.
@@ -129,6 +133,10 @@ fusion:
     # audio = alternate the hitter's side only after an audio-confirmed shot;
     # always = alternate on every shot; off = never alternate.
     alternation: audio
+    # true = a shot needs an audio hit within shot_match_window_ms of the turn (the card's rule).
+    # false = a turn within reach is a shot on its own; audio only raises evidence (#90). One
+    # multi-court clip (IMG_5341) had better rallies with false + models.shuttle.region_px.
+    audio_required: true
     rest_landing_ms: 3000   # shuttle seen at rest this soon after rally end = landing point; not tuned on real 60 fps clips
   players:
     # Player court xy: median of the last N frames; moves under deadband_m are ignored.
