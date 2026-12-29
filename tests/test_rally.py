@@ -143,6 +143,35 @@ def test_shot_detector_rejects_when_audio_and_vision_differ_by_more_than_100ms()
     assert shot is None
 
 
+def test_shot_detector_without_required_audio_confirms_from_vision_and_audio_upgrades() -> None:
+    detector = ShotDetector(match_window_ms=100.0, audio_required=False)
+    t_base = 5_000_000_000
+
+    shot = detector.register_direction_change(ts=t_base, court_xy=[4.0, 3.0])
+    assert shot is not None and shot.ts == t_base and shot.replaces_ts is None
+
+    # A matching hit arriving later re-issues the same shot with audio evidence.
+    upgraded = detector.register_audio_hit(ts=t_base + 40_000_000, strength=0.8)
+    assert upgraded is not None
+    assert upgraded.ts == t_base and upgraded.replaces_ts == t_base
+    assert upgraded.evidence > shot.evidence
+
+
+def test_shot_detector_without_required_audio_uses_an_earlier_hit_as_evidence() -> None:
+    detector = ShotDetector(match_window_ms=100.0, audio_required=False)
+    t_base = 5_000_000_000
+    detector.register_audio_hit(ts=t_base - 30_000_000, strength=0.5)
+    shot = detector.register_direction_change(ts=t_base, court_xy=[4.0, 3.0])
+    assert shot is not None
+    assert shot.ts == t_base - 30_000_000 and shot.evidence == pytest.approx(1.5)
+
+
+def test_shot_detector_without_required_audio_still_applies_the_reach_gate() -> None:
+    detector = ShotDetector(reach_ratio=0.5, audio_required=False)
+    players = [{"id": 0, "bbox": [100, 100, 200, 300], "img_xy": [150, 300]}]
+    assert detector.register_direction_change(ts=1, px=[900, 900], players=players) is None
+
+
 def test_shot_detector_degraded_mode_counts_shot_from_vision_alone() -> None:
     detector = ShotDetector()
     t_base = 5_000_000_000
