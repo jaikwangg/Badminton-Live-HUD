@@ -56,7 +56,7 @@ class ShuttleKalmanFilter:
         # A reversal counts only when turn_points accepted points before and after the vertex
         # each run straight: a single-point turn test fires on apexes, jitter and false
         # detections (accuracy run 1: 137 changes in rallies for 45 shots).
-        # Proposed config key: `fusion.shuttle.turn_points`.
+        # Config key: `fusion.shuttle.turn_points`.
         self.turn_points = max(1, turn_points)
         self._turn_history: deque[tuple[int, float, float]] = deque(maxlen=2 * self.turn_points + 1)
         # A shuttle whose detections stay within rest_radius_px of one point for rest_ms is
@@ -72,13 +72,13 @@ class ShuttleKalmanFilter:
         # Direction memory survives a loss up to this gap (a hit hidden by the hitter's body,
         # or one missed message at ~4 Hz). Shot-to-shot is rarely under 0.5 s, so such a gap
         # hides at most one hit and the chord across it still shows the reversal.
-        # Proposed config key: `fusion.shuttle.direction_max_gap_ms`; re-check on GPU-rate clips.
+        # Config key: `fusion.shuttle.direction_max_gap_ms`; re-check on GPU-rate clips.
         self.direction_max_gap_ns = int(direction_max_gap_ms * 1_000_000)
         # max_px_per_s comes from config `shuttle.max_px_per_s`; None disables the jump gate.
         self.max_px_per_s = max_px_per_s
         self.max_jump_frames = max_jump_frames
         self._jump_frames = 0
-        # Proposed config key for T01: `fusion.shuttle.predict_ms` (10 frames at 60 fps).
+        # Config key: `fusion.shuttle.predict_ms` (10 frames at 60 fps).
         self.predict_ns = int(predict_ms * 1_000_000)
         self.process_noise_std = process_noise_std
         self.measurement_noise_std = measurement_noise_std
