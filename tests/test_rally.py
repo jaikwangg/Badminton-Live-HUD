@@ -157,6 +157,25 @@ def test_shot_detector_without_required_audio_confirms_from_vision_and_audio_upg
     assert upgraded.evidence > shot.evidence
 
 
+def test_late_audio_for_an_older_turn_never_replaces_a_later_shot() -> None:
+    detector = ShotDetector(match_window_ms=100.0, refractory_ms=300.0, audio_required=False)
+    ms = 1_000_000
+    first = detector.register_direction_change(ts=1000 * ms, court_xy=[4.0, 3.0])
+    later = detector.register_direction_change(ts=1350 * ms, court_xy=[4.0, 9.0])
+    assert first is not None and later is not None
+    assert detector.register_audio_hit(ts=1020 * ms, strength=0.5) is None
+    assert detector.last_shot is later
+
+
+def test_audio_hit_upgrades_the_nearest_turn_in_the_window() -> None:
+    detector = ShotDetector(match_window_ms=100.0, refractory_ms=300.0)
+    ms = 1_000_000
+    detector.register_direction_change(ts=1000 * ms, court_xy=[1.0, 1.0])
+    detector.register_direction_change(ts=1080 * ms, court_xy=[2.0, 2.0])
+    shot = detector.register_audio_hit(ts=1075 * ms, strength=0.5)
+    assert shot is not None and shot.court_xy_m == [2.0, 2.0]
+
+
 def test_shot_detector_without_required_audio_uses_an_earlier_hit_as_evidence() -> None:
     detector = ShotDetector(match_window_ms=100.0, audio_required=False)
     t_base = 5_000_000_000

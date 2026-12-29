@@ -108,11 +108,12 @@ class ShotDetector:
         """Register an acoustic hit event. Returns ShotInfo if matching visual change found."""
         self._recent_hits.append((ts, strength))
 
-        for change in list(self._recent_dir_changes):
-            if abs(ts - change.ts) <= self.match_window_ns:
-                return self._confirm_shot(change, min(ts, change.ts), 1.0 + strength)
-
-        return None
+        # The nearest turn, so two turns in the window don't let the hit upgrade the wrong one.
+        matches = [c for c in self._recent_dir_changes if abs(ts - c.ts) <= self.match_window_ns]
+        if not matches:
+            return None
+        change = min(matches, key=lambda c: abs(ts - c.ts))
+        return self._confirm_shot(change, min(ts, change.ts), 1.0 + strength)
 
     def register_direction_change(
         self,
@@ -179,6 +180,8 @@ class ShotDetector:
         self, change: _DirectionChange, shot_ts: int, evidence: float
     ) -> ShotInfo | None:
         replaces_ts: int | None = None
+        if shot_ts <= self._last_shot_ts - self.refractory_ns:
+            return None  # late evidence for a hit older than the last shot: never replace that one
         if shot_ts - self._last_shot_ts < self.refractory_ns:
             # Too close to be a second hit: keep whichever candidate has stronger evidence.
             last = self.last_shot
