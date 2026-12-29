@@ -614,6 +614,30 @@ def test_region_with_no_detection_inside_reports_inferred_not_visible() -> None:
     assert (visible, px) == (False, None) and confidence == pytest.approx(0.95)
 
 
-def test_region_needs_a_polygon() -> None:
+@pytest.mark.parametrize(
+    "region",
+    [
+        [[0, 0], [1, 1]],
+        [[0, 0, 0], [1, 1, 1]],
+        [0, 0, 100, 0, 100, 100],
+        [[0, 0], [9, 0], [0, float("nan")]],
+    ],
+)
+def test_region_needs_a_finite_polygon(region: object) -> None:
     with pytest.raises(ValueError, match="region_px"):
-        _region_tracker([[0, 0], [1, 1]])
+        _region_tracker(region)  # type: ignore[arg-type]
+
+
+def test_region_is_tested_in_full_frame_pixels_under_a_crop() -> None:
+    # Crop starts at x=960: heatmap blob at column ~256 maps to ~1440 in the full frame, so a
+    # region over the frame's right half keeps it and one over the left half drops it.
+    def run(region: list[list[float]]) -> bool:
+        tracker = _region_tracker(region)
+        worker = ShuttleWorker(tracker, FakePublisher(), crop=(0.5, 0.0, 1.0, 1.0))
+        frame = worker._resize_frame(_raw_frame(1, width=1920, height=1080))
+        visible, px, _ = tracker.infer([frame] * 8, np.zeros((288, 512, 3), dtype=np.uint8))
+        assert not visible or 1430 < px[0] < 1450
+        return visible
+
+    assert run([[1300, 0], [1920, 0], [1920, 1080], [1300, 1080]])
+    assert not run([[0, 0], [900, 0], [900, 1080], [0, 1080]])  # both blobs lie right of 900

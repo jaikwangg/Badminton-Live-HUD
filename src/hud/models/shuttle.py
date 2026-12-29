@@ -189,9 +189,12 @@ class TrackNetV3Tracker:
         # cannot win. None = whole frame.
         self.region: np.ndarray | None = None
         if region_px is not None:
-            self.region = np.asarray(region_px, dtype=np.float32).reshape(-1, 1, 2)
-            if len(self.region) < 3:
-                raise ValueError("region_px needs at least 3 [x, y] points")
+            points = np.asarray(region_px, dtype=np.float32)
+            if points.ndim != 2 or points.shape[1] != 2 or len(points) < 3:
+                raise ValueError(f"region_px needs at least 3 [x, y] points: {region_px}")
+            if not np.isfinite(points).all():
+                raise ValueError(f"region_px points must be finite: {region_px}")
+            self.region = points.reshape(-1, 1, 2)
         # True when a GPU provider was available but the session fell back to CPU.
         self.degraded = False
         self.session = session or self._create_session(backend)
