@@ -574,3 +574,46 @@ def test_preprocessing_failure_keeps_messages_in_frame_order() -> None:
     ids = [json.loads(m)["frame_id"] for m in publisher.messages if '"type":"shuttle"' in m]
     assert ids == sorted(ids) and len(ids) == len(set(ids))
     assert ids == list(range(1, 15))  # 15 dropped: it failed while the run for 14 was pending
+
+
+def _two_blob_heatmaps() -> np.ndarray:
+    heatmaps = np.zeros((1, 8, 288, 512), dtype=np.float32)
+    heatmaps[0, 7, 100:103, 20:23] = 0.95  # brighter blob near the left edge (neighbouring court)
+    heatmaps[0, 7, 100:103, 255:258] = 0.6  # our court, mid-frame
+    return heatmaps
+
+
+def _region_tracker(region: list[list[float]] | None) -> TrackNetV3Tracker:
+    return TrackNetV3Tracker(
+        "unused.onnx",
+        "onnxruntime",
+        morph_kernel_size=1,
+        min_contour_area=1,
+        max_contour_area=120,
+        region_px=region,
+        session=FakeSession(_two_blob_heatmaps()),
+    )
+
+
+def _infer_full_hd(tracker: TrackNetV3Tracker) -> tuple[bool, list[float] | None, float | None]:
+    worker = ShuttleWorker(tracker, FakePublisher())
+    frame = worker._resize_frame(_raw_frame(1, width=1920, height=1080))
+    return tracker.infer([frame] * 8, np.zeros((288, 512, 3), dtype=np.uint8))
+
+
+def test_region_drops_a_brighter_detection_outside_the_court() -> None:
+    assert _infer_full_hd(_region_tracker(None))[1][0] < 200  # no region: the brighter blob wins
+    visible, px, confidence = _infer_full_hd(
+        _region_tracker([[480, 0], [1440, 0], [1440, 1080], [480, 1080]])
+    )
+    assert visible and 950 < px[0] < 980 and confidence == pytest.approx(0.6)
+
+
+def test_region_with_no_detection_inside_reports_inferred_not_visible() -> None:
+    visible, px, confidence = _infer_full_hd(_region_tracker([[1500, 0], [1900, 0], [1900, 500]]))
+    assert (visible, px) == (False, None) and confidence == pytest.approx(0.95)
+
+
+def test_region_needs_a_polygon() -> None:
+    with pytest.raises(ValueError, match="region_px"):
+        _region_tracker([[0, 0], [1, 1]])

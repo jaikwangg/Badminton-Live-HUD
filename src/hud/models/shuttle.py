@@ -175,6 +175,7 @@ class TrackNetV3Tracker:
         morph_kernel_size: int = 3,
         min_contour_area: float = 5.0,
         max_contour_area: float = 120.0,
+        region_px: Sequence[Sequence[float]] | None = None,
         session: Session | None = None,
     ) -> None:
         self.path = Path(path)
@@ -183,6 +184,14 @@ class TrackNetV3Tracker:
         self.morph_kernel_size = morph_kernel_size
         self.min_contour_area = min_contour_area
         self.max_contour_area = max_contour_area
+        # Detections outside this source-pixel polygon (our court and the air above it) are
+        # dropped before the most confident one is picked, so a neighbouring court's shuttle
+        # cannot win. None = whole frame.
+        self.region: np.ndarray | None = None
+        if region_px is not None:
+            self.region = np.asarray(region_px, dtype=np.float32).reshape(-1, 1, 2)
+            if len(self.region) < 3:
+                raise ValueError("region_px needs at least 3 [x, y] points")
         # True when a GPU provider was available but the session fell back to CPU.
         self.degraded = False
         self.session = session or self._create_session(backend)
@@ -327,16 +336,18 @@ class TrackNetV3Tracker:
             confidence = float(heatmap[contour_mask != 0].max())
             center_x = float(moments["m10"] / moments["m00"])
             center_y = float(moments["m01"] / moments["m00"])
-            candidates.append((confidence, area, center_x, center_y))
+            px = (
+                source.origin_x + (center_x + 0.5) * source.source_width / self.width,
+                source.origin_y + (center_y + 0.5) * source.source_height / self.height,
+            )
+            if self.region is not None and cv2.pointPolygonTest(self.region, px, False) < 0:
+                continue
+            candidates.append((confidence, area, px[0], px[1]))
 
         if not candidates:
             return False, None, peak_confidence
         confidence, _, x, y = max(candidates, key=lambda candidate: (candidate[0], candidate[1]))
-        px = [
-            source.origin_x + (x + 0.5) * source.source_width / self.width,
-            source.origin_y + (y + 0.5) * source.source_height / self.height,
-        ]
-        return True, px, confidence
+        return True, [x, y], confidence
 
 
 def create_shuttle_tracker(settings: dict[str, Any]) -> ShuttleTracker:
@@ -347,4 +358,5 @@ def create_shuttle_tracker(settings: dict[str, Any]) -> ShuttleTracker:
         morph_kernel_size=int(settings["morph_kernel_size"]),
         min_contour_area=float(settings["min_contour_area"]),
         max_contour_area=float(settings["max_contour_area"]),
+        region_px=settings.get("region_px"),
     )
