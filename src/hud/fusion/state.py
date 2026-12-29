@@ -152,6 +152,7 @@ class FusionState:
             match_window_ms=float(rally.get("shot_match_window_ms", 100.0)),
             refractory_ms=float(rally.get("shot_refractory_ms", 300.0)),
             reach_ratio=float(rally.get("reach_ratio", 0.8)),
+            audio_required=bool(rally.get("audio_required", True)),
         )
         self._workers = {
             name: {"status": "down", "last_seen": 0.0, "fps": None} for name in _WORKERS

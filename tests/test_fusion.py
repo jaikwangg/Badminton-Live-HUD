@@ -884,6 +884,7 @@ def test_fusion_tunables_come_from_config(tmp_path) -> None:
                 "reach_ratio": 0.8,
                 "serve_still_ms": 1500,
                 "alternation": "always",
+                "audio_required": False,
             },
             "shuttle": {
                 "max_px_per_s": 3000,
@@ -906,6 +907,8 @@ def test_fusion_tunables_come_from_config(tmp_path) -> None:
     assert state._fsm.end_gap_ns == 500_000_000
     assert state._shots.match_window_ns == 80_000_000 and state._shots.refractory_ns == 300_000_000
     assert state._shots.reach_ratio == 0.8
+    assert state._shots.audio_required is False
+    assert FusionState(tmp_path / "d.json", fusion={})._shots.audio_required is True
     assert state._kf.max_px_per_s == 3000
     assert state._kf.direction_max_gap_ns == 300_000_000
     assert (state._kf.rest_radius_px, state._kf.rest_ns) == (5, 600_000_000)
