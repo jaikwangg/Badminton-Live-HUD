@@ -79,6 +79,7 @@ class ShotDetector:
         match_window_ms: float = 100.0,
         refractory_ms: float = 300.0,
         reach_ratio: float = 0.8,
+        audio_required: bool = True,
     ) -> None:
         self.match_window_ns = int(match_window_ms * 1_000_000)
         # Two candidates closer than this are one hit; the stronger is kept.
@@ -86,6 +87,10 @@ class ShotDetector:
         # A hit happens within racket reach: shuttle-to-bbox gap <= reach_ratio x bbox height
         # (LESSONS 5). Proposed config key: `fusion.rally.reach_ratio`.
         self.reach_ratio = reach_ratio
+        # False: a turn within reach is a shot on its own and a matching audio hit only raises
+        # its evidence, for halls where the mic misses most hits. Proposed config key:
+        # `fusion.rally.audio_required`.
+        self.audio_required = audio_required
 
         self._recent_hits: deque[tuple[int, float]] = deque(maxlen=16)
         self._recent_dir_changes: deque[_DirectionChange] = deque(maxlen=16)
@@ -103,11 +108,12 @@ class ShotDetector:
         """Register an acoustic hit event. Returns ShotInfo if matching visual change found."""
         self._recent_hits.append((ts, strength))
 
-        for change in list(self._recent_dir_changes):
-            if abs(ts - change.ts) <= self.match_window_ns:
-                return self._confirm_shot(change, min(ts, change.ts), 1.0 + strength)
-
-        return None
+        # The nearest turn, so two turns in the window don't let the hit upgrade the wrong one.
+        matches = [c for c in self._recent_dir_changes if abs(ts - c.ts) <= self.match_window_ns]
+        if not matches:
+            return None
+        change = min(matches, key=lambda c: abs(ts - c.ts))
+        return self._confirm_shot(change, min(ts, change.ts), 1.0 + strength)
 
     def register_direction_change(
         self,
@@ -121,8 +127,9 @@ class ShotDetector:
         """Register a visual direction change at shuttle image point ``px``.
 
         A turn outside racket reach of every tracked player (``reach_ratio``) is no
-        candidate. In degraded audio mode, visual direction change immediately confirms a
-        shot. Otherwise, requires an acoustic hit within <= 100ms.
+        candidate. In degraded audio mode, or when audio is not required, a visual direction
+        change confirms a shot at once. Otherwise it needs an acoustic hit within the match
+        window.
         """
         gaps = [g for p in players or [] if (g := _reach_gap(px, p)) is not None]
         if gaps and min(gaps) > self.reach_ratio:
@@ -130,16 +137,16 @@ class ShotDetector:
         change = _DirectionChange(ts, px, court_xy, players)
         self._recent_dir_changes.append(change)
 
-        if audio_degraded:
-            # Vision-only strength: how close the turn is to a racket, below any audio match.
-            strength = 0.9 * (1.0 - min(gaps) / self.reach_ratio) if gaps else 0.0
-            return self._confirm_shot(change, ts, strength)
+        if not audio_degraded:
+            for hit_ts, strength in list(self._recent_hits):
+                if abs(ts - hit_ts) <= self.match_window_ns:
+                    return self._confirm_shot(change, min(ts, hit_ts), 1.0 + strength)
+            if self.audio_required:
+                return None
 
-        for hit_ts, strength in list(self._recent_hits):
-            if abs(ts - hit_ts) <= self.match_window_ns:
-                return self._confirm_shot(change, min(ts, hit_ts), 1.0 + strength)
-
-        return None
+        # Vision-only strength: how close the turn is to a racket, below any audio match.
+        strength = 0.9 * (1.0 - min(gaps) / self.reach_ratio) if gaps else 0.0
+        return self._confirm_shot(change, ts, strength)
 
     @staticmethod
     def attribute_player(
@@ -173,6 +180,8 @@ class ShotDetector:
         self, change: _DirectionChange, shot_ts: int, evidence: float
     ) -> ShotInfo | None:
         replaces_ts: int | None = None
+        if shot_ts <= self._last_shot_ts - self.refractory_ns:
+            return None  # late evidence for a hit older than the last shot: never replace that one
         if shot_ts - self._last_shot_ts < self.refractory_ns:
             # Too close to be a second hit: keep whichever candidate has stronger evidence.
             last = self.last_shot
